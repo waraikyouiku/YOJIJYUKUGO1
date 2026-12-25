@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>四字熟語かけるくん</title>
+<style>
+  @font-face { font-family: "Kyokasho"; src: url("fonts/KleeOne-SemiBold.woff2") format("woff2"); font-display: block; }
+  :root { --ink: #22302a; --paper: #f3f6f1; --card: #fff; --line: #c9d5cb; --main: #1f6b4a; --guide: #dfa9a0; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; min-height: 100dvh; padding: 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+    background: var(--paper); color: var(--ink);
+    font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Noto Sans JP", sans-serif;
+  }
+  h1 { margin: 0; font-size: 1.3rem; }
+  p, h2 { margin: 0; text-align: center; }
+  h2 { font-size: 1.15rem; }
+  [hidden] { display: none !important; }
+  section { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  legend { width: 100%; text-align: center; padding: 0 0 8px; font-size: .9rem; }
+  .chip { position: relative; }
+  .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .chip span { display: block; padding: 10px 14px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); }
+  .chip input:checked + span { background: var(--main); border-color: var(--main); color: #fff; }
+  /* 「全部」のときは、組ごとのボタンは光らせない */
+  #sets legend + .chip:has(:checked) ~ .chip span { background: var(--card); border-color: var(--line); color: inherit; }
+  .chip input:focus-visible + span, button:focus-visible { outline: 3px solid #e09b2d; outline-offset: 2px; }
+  .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  button {
+    font: inherit; font-size: 1.15rem; padding: 12px 24px; min-height: 52px; cursor: pointer;
+    border: 2px solid var(--main); border-radius: 12px; background: var(--card); color: var(--main);
+  }
+  .main { background: var(--main); color: #fff; font-weight: bold; }
+  .small { font-size: .95rem; padding: 8px 16px; min-height: 44px; }
+  button:disabled { opacity: .4; cursor: default; }
+  nav { display: flex; gap: 4px; border-bottom: 2px solid var(--main); }
+  nav button { border: 0; border-radius: 10px 10px 0 0; padding: 10px 18px; min-height: 44px; font-size: 1rem; background: none; }
+  nav button[aria-pressed="true"] { background: var(--main); color: #fff; }
+  /* 漢字ノートのマス */
+  .word { display: grid; grid-template-columns: repeat(4, 1fr); width: min(94vw, 640px); border: 3px solid var(--ink); background: var(--card); }
+  .word span {
+    aspect-ratio: 1; container-type: inline-size; display: grid; place-items: center;
+    background:
+      linear-gradient(var(--guide), var(--guide)) center / 1px 100% no-repeat,
+      linear-gradient(var(--guide), var(--guide)) center / 100% 1px no-repeat;
+  }
+  .word span + span { border-left: 1px solid var(--ink); }
+  .word b { font: 80cqw/1 "Kyokasho", "UD Digi Kyokasho N-R", "YuKyokasho", serif; }
+  .yomi { font-family: "Kyokasho", serif; font-size: 1.6rem; }
+  .imi { max-width: 620px; line-height: 1.7; }
+  .hold { min-height: 9em; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .status { width: min(94vw, 640px); display: flex; justify-content: space-between; font-size: 1.1rem; }
+  /* 書くマス。せまい画面では2文字ずつ2段 */
+  #pad { position: relative; width: min(94vw, 640px); aspect-ratio: 4; border: 3px solid var(--ink); background: var(--card); }
+  #lines { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+  #lines i {
+    border: 0 solid var(--ink); padding: 3px 6px; font-style: normal; font-size: .75rem; color: #7b6660;
+    background:
+      linear-gradient(var(--guide), var(--guide)) center / 1px 100% no-repeat,
+      linear-gradient(var(--guide), var(--guide)) center / 100% 1px no-repeat;
+  }
+  #lines i + i { border-left-width: 1px; }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  #pad.done #ink { cursor: default; }
+  @media (max-width: 600px) {
+    #pad { width: min(84vw, 340px, 40vh); aspect-ratio: 1; }
+    body.playing { gap: 10px; padding-top: 8px; }
+    body.playing h1, body.playing footer { display: none; }
+    body.playing #play { gap: 10px; }
+    body.playing .word { width: min(84vw, 320px); }
+    #lines { grid-template-columns: 1fr 1fr; }
+    #lines i:nth-child(3) { border-left-width: 0; }
+    #lines i:nth-child(n+3) { border-top-width: 1px; }
+  }
+  form { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  input[type=text] { font: inherit; font-size: 1.3rem; width: 280px; max-width: 100%; padding: 10px 12px; border: 2px solid var(--main); border-radius: 12px; background: var(--card); color: var(--ink); }
+  #feedback { font-size: 1.2rem; font-weight: bold; }
+  .ok { color: var(--main); }
+  .ng { color: #b3261e; }
+  #score { font-size: 2rem; font-weight: bold; }
+  #misses { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; width: min(100%, 620px); }
+  #misses b { font-family: "Kyokasho", serif; font-size: 1.7rem; margin-right: 10px; }
+  #misses small { display: block; font-size: .9rem; line-height: 1.6; }
+  table { border-collapse: collapse; width: min(92vw, 440px); }
+  th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; }
+  th { font-size: .85rem; }
+  .name { text-align: left; overflow-wrap: anywhere; }
+  tr.me { background: #fff0c9; font-weight: bold; }
+  footer { margin-top: auto; font-size: .7rem; text-align: center; }
+</style>
+</head>
+<body>
+<h1>四字熟語かけるくん</h1>
+<nav>
+  <button type="button" data-tab="practice">れんしゅう</button>
+  <button type="button" data-tab="game">ゲーム</button>
+  <button type="button" data-tab="rank">ランキング</button>
+</nav>
+<fieldset id="sets"><legend>出題範囲</legend></fieldset>
+
+<section id="practice">
+  <div class="word" id="card" aria-live="polite"></div>
+  <p id="info" class="num"></p>
+  <div class="buttons">
+    <button id="prev" type="button">もどる</button>
+    <button id="next" class="main" type="button">つぎの熟語</button>
+  </div>
+  <fieldset id="levels">
+    <label class="chip"><input type="radio" name="level" value="0"><span>漢字だけ</span></label>
+    <label class="chip"><input type="radio" name="level" value="1"><span>＋読み</span></label>
+    <label class="chip"><input type="radio" name="level" value="2"><span>＋意味</span></label>
+  </fieldset>
+  <div class="hold">
+    <p id="yomi" class="yomi"></p>
+    <p id="imi" class="imi"></p>
+  </div>
+</section>
+
+<section id="game">
+  <section id="menu">
+    <fieldset id="counts">
+      <legend>問題数</legend>
+      <label class="chip"><input type="radio" name="count" value="10"><span>10問</span></label>
+      <label class="chip"><input type="radio" name="count" value="20"><span>20問</span></label>
+      <label class="chip"><input type="radio" name="count" value="50"><span>50問</span></label>
+      <label class="chip"><input type="radio" name="count" value="0"><span>全部</span></label>
+    </fieldset>
+    <div class="buttons">
+      <button type="button" class="main" data-play="read">読みモード</button>
+      <button type="button" class="main" data-play="write">書きモード</button>
+      <button type="button" class="main" data-play="mix">ミックス</button>
+    </div>
+    <button id="weak" type="button"></button>
+    <p class="imi">読みは、ひらがなで答えます。書きは、指やマウスでマスに書いてから、答えと見くらべて自分で○×をつけます。時間制限はありません。</p>
+  </section>
+  <section id="play">
+    <div class="status num"><span id="progress"></span><span id="points"></span></div>
+    <p id="question"></p>
+    <p id="hintYomi" class="yomi"></p>
+    <p id="hintImi" class="imi"></p>
+    <div id="pad">
+      <div id="lines"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+      <canvas id="ink" aria-label="漢字を書くマス"></canvas>
+    </div>
+    <div class="buttons" id="padTools">
+      <button id="undo" class="small" type="button">一画もどす</button>
+      <button id="clear" class="small" type="button">全部消す</button>
+    </div>
+    <div class="word" id="big"></div>
+    <form id="answerForm">
+      <input id="answer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="question">
+      <button class="main">答える</button>
+      <button id="pass" type="button">わからない</button>
+    </form>
+    <button id="reveal" class="main" type="button">答えを見る</button>
+    <div class="buttons" id="judge">
+      <button id="good" class="main" type="button">○ 書けた</button>
+      <button id="bad" type="button">× まちがえた</button>
+    </div>
+    <p id="feedback" aria-live="polite"></p>
+    <p id="ansYomi" class="yomi"></p>
+    <p id="ansImi" class="imi"></p>
+    <button id="go" class="main" type="button">つぎの問題</button>
+    <button id="quit" class="small" type="button">ここで終わる</button>
+  </section>
+  <section id="result">
+    <h2>おつかれさま！</h2>
+    <p id="score"></p>
+    <form id="nameForm">
+      <input id="player" type="text" maxlength="10" placeholder="なまえ" aria-label="なまえ" required>
+      <button class="main">ランキングに登録</button>
+    </form>
+    <div class="buttons">
+      <button id="retry" class="main" type="button">間違えた問題だけもう一度</button>
+      <button id="again" type="button">メニューへ</button>
+    </div>
+    <h2 id="missTitle">間違えた問題</h2>
+    <ul id="misses"></ul>
+  </section>
+</section>
+
+<section id="rank">
+  <div class="buttons">
+    <button type="button" data-rank="read">読み</button>
+    <button type="button" data-rank="write">書き</button>
+    <button type="button" data-rank="mix">ミックス</button>
+  </div>
+  <fieldset id="rankCounts"></fieldset>
+  <p id="rankInfo"></p>
+  <table id="ranking" class="num"><thead><tr><th>順位</th><th class="name">なまえ</th><th>正解</th><th>ミス</th><th>日付</th></tr></thead><tbody></tbody></table>
+</section>
+
+<footer>書体: Klee One（OFL）</footer>
+
+<script src="data.js"></script>
+<script>
+const SETS = Object.keys(YOJI);
+const CARDS = SETS.flatMap(set => YOJI[set].map(([text, yomi, imi]) => ({ set, text, yomi: yomi.split('／'), imi })));
+const TITLES = { read: '読みモード', write: '書きモード', mix: 'ミックス' };
+const $ = id => document.getElementById(id);
+const all = q => [...document.querySelectorAll(q)];
+
+// 漢字かけるくんと同じサイトに置いても混ざらないよう、保存名は yoji- で始める
+function read(key, fallback) {
+  try { return JSON.parse(localStorage.getItem('yoji-' + key)) ?? fallback; } catch { return fallback; }
+}
+function write(key, value) {
+  try { localStorage.setItem('yoji-' + key, JSON.stringify(value)); } catch {}
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function drawWord(box, text) {
+  box.replaceChildren(...[...text].map(ch => {
+    const span = document.createElement('span');
+    const b = document.createElement('b');
+    b.textContent = ch;
+    span.append(b);
+    return span;
+  }));
+}
+
+/* ---- 出題範囲 ---- */
+const setInputs = () => all('#sets input').slice(1); // 先頭は「全部」
+const selected = () => setInputs().filter(i => i.checked).map(i => i.value);
+// 二つの組に同じ熟語があっても、1回だけ出す
+function pool() {
+  const s = selected();
+  const seen = new Set();
+  return CARDS.filter(c => s.includes(c.set) && !seen.has(c.text) && seen.add(c.text));
+}
+const setLabel = () => { const s = selected(); return s.length === SETS.length ? '全範囲' : s.join('・'); };
+
+const savedSets = read('sets', SETS);
+for (const s of ['全部', ...SETS]) {
+  const label = document.createElement('label');
+  label.className = 'chip';
+  label.innerHTML = `<input type="checkbox" value="${s}"><span>${s}</span>`;
+  label.firstChild.checked = s === '全部' ? savedSets.length === SETS.length : savedSets.includes(s);
+  $('sets').append(label);
+}
+$('sets').addEventListener('change', e => {
+  const whole = $('sets').querySelector('input');
+  if (e.target === whole) setInputs().forEach(i => { i.checked = true; });
+  // 全部のときに一つ押したら、その組だけにする
+  else if (whole.checked) setInputs().forEach(i => { i.checked = i === e.target; });
+  else if (!selected().length) e.target.checked = true; // 最低1組は残す
+  whole.checked = selected().length === SETS.length;
+  write('sets', selected());
+  start();
+  showRanking();
+});
+
+/* ---- 画面の切りかえ ---- */
+let tab = 'practice';
+function show(name) {
+  tab = name;
+  for (const t of ['practice', 'game', 'rank']) $(t).hidden = t !== name;
+  all('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === name));
+  $('sets').hidden = false;
+  document.body.classList.remove('playing');
+  if (name === 'practice') render();
+  if (name === 'game') gameView('menu');
+  if (name === 'rank') showRanking();
+}
+function gameView(name) {
+  if (name === 'menu') showWeak();
+  for (const v of ['menu', 'play', 'result']) $(v).hidden = v !== name;
+  $('sets').hidden = name !== 'menu';
+  document.body.classList.toggle('playing', name === 'play');
+}
+all('[data-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+
+/* ---- れんしゅう ---- */
+let deck = [];
+let pos = 0;
+let level = read('show', 2); // 0: 漢字だけ 1: 読み 2: 意味 まで出す
+
+// 選んだ範囲を全部まぜる。山札を配り切るまで同じ熟語は出ない
+function start() {
+  const last = deck[pos]?.text;
+  deck = shuffle(pool());
+  if (deck[0].text === last) deck.push(deck.shift());
+  pos = 0;
+  if (tab === 'practice') render();
+}
+function render() {
+  const c = deck[pos];
+  drawWord($('card'), c.text);
+  $('yomi').textContent = c.yomi.join('／');
+  $('imi').textContent = c.imi;
+  $('yomi').hidden = level < 1;
+  $('imi').hidden = level < 2;
+  $('info').textContent = `四字熟語${c.set}　${pos + 1} / ${deck.length}語`;
+  $('prev').disabled = pos === 0;
+  $('next').textContent = pos === deck.length - 1 ? 'もういちど' : 'つぎの熟語';
+}
+function next() {
+  if (pos === deck.length - 1) return start();
+  pos++;
+  render();
+}
+function prev() {
+  if (pos > 0) { pos--; render(); }
+}
+$('next').addEventListener('click', next);
+$('prev').addEventListener('click', prev);
+all('#levels input').forEach(i => { i.checked = +i.value === level; });
+$('levels').addEventListener('change', e => { level = +e.target.value; write('show', level); render(); });
+document.addEventListener('keydown', e => {
+  if (tab !== 'practice' || e.target.type === 'radio') return;
+  if (e.key === 'ArrowRight') next();
+  if (e.key === 'ArrowLeft') prev();
+});
+
+/* ---- 手書きのマス ---- */
+const ink = $('ink');
+const pen = ink.getContext('2d');
+let strokes = []; // 位置は、マス全体の幅と高さを1とした割合
+let drawing = null;
+function drawInk() {
+  const { clientWidth: w, clientHeight: h } = ink;
+  const ratio = window.devicePixelRatio || 1;
+  ink.width = w * ratio;
+  ink.height = h * ratio;
+  pen.scale(ratio, ratio);
+  pen.lineWidth = 6;
+  pen.lineCap = pen.lineJoin = 'round';
+  pen.strokeStyle = '#22302a';
+  for (const s of strokes) {
+    pen.beginPath();
+    pen.moveTo(s[0][0] * w, s[0][1] * h);
+    for (const [x, y] of s) pen.lineTo(x * w, y * h);
+    pen.stroke();
+  }
+  $('undo').disabled = $('clear').disabled = !strokes.length;
+}
+function point(e) {
+  const r = ink.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+}
+ink.addEventListener('pointerdown', e => {
+  if (drawing !== null || e.button || $('pad').classList.contains('done')) return;
+  drawing = e.pointerId;
+  ink.setPointerCapture(drawing);
+  strokes.push([point(e)]);
+  drawInk();
+});
+ink.addEventListener('pointermove', e => {
+  if (e.pointerId !== drawing) return;
+  strokes.at(-1).push(point(e));
+  drawInk();
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  ink.addEventListener(type, e => { if (e.pointerId === drawing) drawing = null; });
+}
+$('undo').addEventListener('click', () => { strokes.pop(); drawInk(); });
+$('clear').addEventListener('click', () => { strokes = []; drawInk(); });
+// マスの並び（4×1 と 2×2）が変わると位置がずれるので、そのときだけ消す
+matchMedia('(max-width: 600px)').addEventListener('change', () => { strokes = []; });
+addEventListener('resize', () => { if (!$('pad').hidden) drawInk(); });
+
+/* ---- 効果音（音声ファイルを使わず、その場で鳴らす） ---- */
+let audio = null;
+function tone(type, freq, delay, length, volume) {
+  const t = audio.currentTime + delay;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(volume, t + 0.01);
+  if (type === 'sine') gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+  else {
+    gain.gain.setValueAtTime(volume, t + length - 0.03);
+    gain.gain.linearRampToValueAtTime(0, t + length);
+  }
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t);
+  osc.stop(t + length);
+}
+function sound(ok) {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+    if (ok) { tone('sine', 1318.5, 0, 0.35, 0.3); tone('sine', 1046.5, 0.16, 0.5, 0.3); } // ピンポン
+    else tone('sawtooth', 130, 0, 0.25, 0.15); // ブー
+  } catch {} // 音が出せない環境でもゲームは続ける
+}
+
+/* ---- ゲーム ---- */
+let game = null; // { mode, count, ranked, cards: [{...熟語, type}], i, right, misses }
+let newest = null;
+
+// 全角・カタカナ・空白のちがいは気にしない
+const normalize = s => s.normalize('NFKC').replace(/\s/g, '')
+  .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+const savedCount = read('count', 10);
+all('#counts input').forEach(i => { i.checked = +i.value === savedCount; });
+const count = () => +document.querySelector('#counts input:checked').value;
+$('counts').addEventListener('change', () => write('count', count()));
+
+function play(mode) {
+  const cards = shuffle(pool());
+  const n = count();
+  begin(mode, (n ? cards.slice(0, n) : cards)
+    .map(c => ({ ...c, type: mode === 'mix' ? (Math.random() < 0.5 ? 'read' : 'write') : mode })), true);
+}
+function begin(mode, cards, ranked) {
+  game = { mode, count: count(), ranked, cards, i: 0, right: 0, misses: [] };
+  gameView('play');
+  ask();
+}
+// 間違えた熟語はブラウザに覚えておき、正解したら外す
+const weak = new Set(read('weak', []));
+function mark(text, ok) {
+  if (ok) weak.delete(text); else weak.add(text);
+  write('weak', [...weak]);
+}
+const weakCards = () => [...new Map(CARDS.filter(c => weak.has(c.text)).map(c => [c.text, c])).values()];
+function showWeak() {
+  const n = weakCards().length;
+  $('weak').hidden = !n;
+  $('weak').textContent = `にがてを復習（${n}語）`;
+}
+$('weak').addEventListener('click', () => begin('mix',
+  shuffle(weakCards()).map(c => ({ ...c, type: Math.random() < 0.5 ? 'read' : 'write' })), false));
+
+// 1問の流れ: ask（出題）→ 書きだけ reveal（答え合わせ）→ judge（○×と解説）
+function stage(name) {
+  const w = game.cards[game.i].type === 'write';
+  const shown = {
+    hintYomi: w, hintImi: w, pad: w, padTools: w && name === 'ask',
+    big: !w || name !== 'ask',
+    answerForm: !w && name === 'ask',
+    reveal: w && name === 'ask',
+    judge: name === 'reveal',
+    feedback: name === 'judge', go: name === 'judge',
+    ansYomi: !w && name === 'judge', ansImi: !w && name === 'judge',
+  };
+  for (const id in shown) $(id).hidden = !shown[id];
+  $('pad').classList.toggle('done', name !== 'ask');
+}
+function ask() {
+  const c = game.cards[game.i];
+  stage('ask');
+  scrollTo(0, 0);
+  $('progress').textContent = `${game.i + 1} / ${game.cards.length}問`;
+  $('points').textContent = `正解 ${game.right}問`;
+  $('question').textContent = c.type === 'read' ? '読みは？（ひらがな）' : '漢字で書くと？';
+  drawWord($('big'), c.text);
+  $('hintYomi').textContent = $('ansYomi').textContent = c.yomi.join('／');
+  $('hintImi').textContent = $('ansImi').textContent = c.imi;
+  $('go').textContent = game.i === game.cards.length - 1 ? '結果を見る' : 'つぎの問題';
+  if (c.type === 'read') {
+    $('answer').value = '';
+    $('answer').focus();
+  } else {
+    strokes = [];
+    drawing = null;
+    drawInk();
+  }
+}
+function judge(ok, given) {
+  const c = game.cards[game.i];
+  sound(ok);
+  mark(c.text, ok);
+  if (ok) game.right++; else game.misses.push(c);
+  stage('judge');
+  $('points').textContent = `正解 ${game.right}問`;
+  $('feedback').className = ok ? 'ok' : 'ng';
+  $('feedback').textContent = ok ? '○ 正解！' : given ? `× ざんねん（あなたの答え：${given}）` : '× つぎは覚えよう';
+  $('go').focus();
+}
+function finish() {
+  gameView('result');
+  $('score').textContent = `正解 ${game.right}問　ミス ${game.misses.length}問`;
+  $('nameForm').hidden = !game.ranked || game.right === 0;
+  $('player').value = read('player', '');
+  $('retry').hidden = $('missTitle').hidden = !game.misses.length;
+  $('misses').replaceChildren(...game.misses.map(c => {
+    const li = document.createElement('li');
+    const b = document.createElement('b');
+    const small = document.createElement('small');
+    b.textContent = c.text;
+    small.textContent = c.imi;
+    li.append(b, c.yomi[0], small);
+    return li;
+  }));
+}
+all('[data-play]').forEach(b => b.addEventListener('click', () => play(b.dataset.play)));
+$('answer').addEventListener('keydown', e => {
+  // 日本語入力の変換を確定する Enter では答えを送らない
+  if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+});
+$('answerForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const value = normalize($('answer').value);
+  if (value) judge(game.cards[game.i].yomi.includes(value), value);
+});
+$('pass').addEventListener('click', () => judge(false));
+$('reveal').addEventListener('click', () => stage('reveal'));
+$('good').addEventListener('click', () => judge(true));
+$('bad').addEventListener('click', () => judge(false));
+$('go').addEventListener('click', () => { if (++game.i === game.cards.length) finish(); else ask(); });
+// 途中でやめた回は問題数がそろわないので、ランキングには入れない
+$('quit').addEventListener('click', () => {
+  if (!game.right && !game.misses.length) return gameView('menu');
+  if (game.right + game.misses.length < game.cards.length) game.ranked = false;
+  finish();
+});
+$('retry').addEventListener('click', () => begin(game.mode, shuffle([...game.misses]), false));
+$('again').addEventListener('click', () => gameView('menu'));
+
+/* ---- ランキング（モード・問題数・出題範囲の組み合わせごとに上位10件） ---- */
+let rankType = 'read';
+let rankCount = savedCount;
+$('rankCounts').innerHTML = $('counts').innerHTML.replaceAll('name="count"', 'name="rankCount"');
+$('rankCounts').addEventListener('change', e => { rankCount = +e.target.value; showRanking(); });
+
+$('nameForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('player').value.trim();
+  if (!name) return;
+  write('player', name);
+  rankType = game.mode;
+  rankCount = game.count;
+  const ranking = read('ranking', {});
+  newest = { name, right: game.right, miss: game.misses.length, at: Date.now() };
+  ranking[rankKey()] = [...(ranking[rankKey()] ?? []), newest]
+    .sort((a, b) => b.right - a.right || a.miss - b.miss || a.at - b.at).slice(0, 10);
+  write('ranking', ranking);
+  show('rank');
+});
+function rankKey() { return `${rankType}:${rankCount}:${selected().join('')}`; }
+function showRanking() {
+  const rows = read('ranking', {})[rankKey()] ?? [];
+  all('[data-rank]').forEach(b => b.classList.toggle('main', b.dataset.rank === rankType));
+  all('#rankCounts input').forEach(i => { i.checked = +i.value === rankCount; });
+  $('rankInfo').textContent = `${TITLES[rankType]}（${setLabel()}）` + (rows.length ? '' : '　まだ記録がないよ');
+  $('ranking').hidden = !rows.length;
+  $('ranking').tBodies[0].replaceChildren(...rows.map((r, i) => {
+    const tr = document.createElement('tr');
+    if (r.at === newest?.at) tr.className = 'me';
+    const d = new Date(r.at);
+    [i + 1, r.name, r.right, r.miss, `${d.getMonth() + 1}/${d.getDate()}`].forEach((v, n) => {
+      const td = document.createElement('td');
+      if (n === 1) td.className = 'name';
+      td.textContent = v;
+      tr.append(td);
+    });
+    return tr;
+  }));
+}
+all('[data-rank]').forEach(b => b.addEventListener('click', () => { rankType = b.dataset.rank; showRanking(); }));
+
+start();
+show('practice');
+</script>
+</body>
+</html>
